@@ -175,16 +175,14 @@
 
 这里所有集合枚举都通过 `Pagination` 完成，不提供全量集合 getter。这符合集合读取规则，即一个集合只保留一条完整读取路径。标量 `contains` / `count` 从最新记录读取，复杂度为 O(1)；相应的 `*ByRound` 是点查，精确轮次命中时为 O(1)，否则通过 `nearest()` 二分查找，复杂度为 O(log rounds)。它们都不是第二条枚举路径。
 
-## 构建与 lint 门禁
+## 构建与测试
 
-与 `core` 和 `action` 一样，`forge lint` 是本仓的构建门禁。构建后的 lint 阶段会在已配置严重级别（`high`、`med`、`low`）发现任何问题时失败，因此 `forge build` 干净通过，也意味着这些严重级别的 lint 检查通过。`info` / `gas` 级别不纳入门禁。未经修改的 `src` 在两个 `paginate` 重载上有两条 `note[internal-function-used-once]` 提示，故意保留。生产源码会完整执行 lint，仅 `OrderedHistoryIndex.sol` 中的四条行内 `boolean-cst` 抑制例外，因为源码的比较和三元表达式风格会触发该规则。
+本仓使用 Solidity 0.8.37。[持续集成](.github/workflows/ci.yml) 使用 Foundry v1.8.1，依次运行以下命令。
 
-`[lint] ignore` 只覆盖 `test/**/*.sol`。测试驱动代码按原样公开集合接口，因此只为产生状态变化而调用 `add` / `remove` 的测试会丢弃返回的 `bool`，触发 `unused-return`。这包括许多单次调用单元测试，以及状态机和差分测试循环。在 `2dca18b` 时，此类 `unused-return` 问题有 232 条；此外，一致性测试的外部调用循环和类型转换还产生了 24 条问题（`calls-loop` 10 条、`require-revert-in-loop` 13 条、`unsafe-typecast` 1 条），配置严重级别下合计 256 条。该数量会随测试套件变化，应将其视为测量结果，而非常量；移除忽略规则会导致构建失败。
+```sh
+forge build --force --deny warnings
+forge lint
+forge test --summary
+```
 
-本仓与兄弟仓库的一项差异是，`core`、`action` 和 `group-chat` 也通过 `exclude_lints` 排除了 `unused-return`，因此它们的生产源码也关闭了该规则。本仓仍对 `src` 执行该规则，只跳过测试文件。
-
-本仓**没有格式化门禁**。工作区的 `dev-standards` §5.1 不以 `forge fmt` 作为参考格式，多行参数列表、`,)` 空格等格式都不同。本仓没有 `[fmt]` 配置，`forge fmt --check` 也不是门禁，因此它返回非零属于预期，并不代表回归。只有在准备统一重排整棵目录时才运行 `forge fmt`。
-
-精确的 `=0.8.37` pragma（源码与 `foundry.toml`）同样是规范要求：工作区要求所有合约和测试使用 Solidity 0.8.37，`core`、`action` 和 `group-chat` 也使用同一版本。因此本库只会由这一精确编译器版本使用，而不是接受一个版本范围。
-
-CI（`.github/workflows/ci.yml`）运行与兄弟仓库相同的门禁：`forge build --force --deny warnings`、`forge lint`、`forge test`。
+[Foundry 配置](foundry.toml) 对生产源码检查 `high`、`med` 和 `low` 级别的 lint 问题。`test/**/*.sol` 只跳过 lint，仍参与编译和测试。
